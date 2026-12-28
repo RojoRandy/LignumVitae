@@ -52,3 +52,23 @@ it('remove() borra la key completa (con carpeta) tal como quedo en la URL guarda
   const lastCall = send.mock.calls[send.mock.calls.length - 1][0] as { input: { Key: string } };
   expect(lastCall.input.Key).toBe('development/abc123.jpg');
 });
+
+// Una base local restaurada desde un dump de produccion trae URLs de prod/:
+// borrarlas en local no debe tocar los archivos de produccion.
+it.each([
+  ['de otro ambiente', 'local', 'prod/abc123.jpg'],
+  ['de una carpeta con nombre parecido', 'prod', 'prod-old/abc123.jpg'],
+  ['de una subcarpeta', 'prod', 'prod/otra/abc123.jpg'],
+  ['de la raiz, si hay carpeta configurada', 'local', 'abc123.jpg'],
+  ['de cualquier carpeta, si no hay una configurada', '', 'prod/abc123.jpg'],
+])('remove() no borra archivos %s', async (_caso, prefix, key) => {
+  const service = new StorageService(configService({ ...baseEnv, S3_KEY_PREFIX: prefix }) as never);
+  await service.remove(`https://bucket.s3.us-west2.amazonaws.com/${key}`);
+  expect(new S3Client({}).send).not.toHaveBeenCalled();
+});
+
+it('remove() borra archivos de la raiz cuando S3_KEY_PREFIX no esta configurada', async () => {
+  const service = new StorageService(configService(baseEnv) as never);
+  await service.remove('https://bucket.s3.us-west2.amazonaws.com/abc123.jpg');
+  expect(new S3Client({}).send).toHaveBeenCalledWith({ input: { Bucket: 'bucket', Key: 'abc123.jpg' } });
+});
