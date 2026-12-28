@@ -81,16 +81,20 @@ export class StorageService {
           return;
         }
       } else if (this.driver === 's3') {
-        const prefix = `${this.publicBaseUrl}/`;
-        if (url.startsWith(prefix) && url.length > prefix.length && !/[?#]/.test(url)) {
+        // Solo archivos directos de la carpeta de este ambiente: la base puede
+        // traer URLs de otro (p. ej. un dump de produccion restaurado en local).
+        const folder = this.s3KeyPrefix ? `${this.s3KeyPrefix}/` : '';
+        const ownBaseUrl = `${this.publicBaseUrl}/${folder}`;
+        const fileName = url.startsWith(ownBaseUrl) ? url.slice(ownBaseUrl.length) : '';
+        if (fileName && !/[/?#]/.test(fileName)) {
           await this.getS3Client().send(new DeleteObjectCommand({
             Bucket: this.configService.getOrThrow<string>('S3_BUCKET'),
-            Key: url.slice(prefix.length),
+            Key: `${folder}${fileName}`,
           }));
           return;
         }
       }
-      this.logger.warn('No se reconoce la URL de la imagen; se omite el borrado en storage');
+      this.logger.warn('La imagen no pertenece al almacenamiento de este ambiente; se omite el borrado en storage');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         this.logger.warn('No se pudo borrar la imagen en storage; se continua con el borrado en DB');
